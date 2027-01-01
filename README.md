@@ -1,9 +1,25 @@
 # IfChat
 
-Minecraft 1.20.1 / Forge 47.x 模组，两件事：
+Minecraft Forge 模组，两件事：
 
 - `execute if chat` —— 检测玩家最近说了什么
-- 聊天强制未签名 —— 修联机时"某人说话某人掉线"的问题
+- 聊天强制未签名 —— 修 1.19+ 联机时"某人说话某人掉线"的问题
+
+支持从 1.13.2 到 26.4 的多个版本，每个版本一个独立的 Gradle 工程。
+
+## 支持的版本
+
+| Minecraft | Forge | 产物（`versions/<版本>/build/libs/`） | 功能 |
+|---|---|---|---|
+| 1.13.2 | 25.0.223 | `ifchat-1.13.2-1.2.0.jar` | execute if chat |
+| 1.16.5 | 36.2.42 | `ifchat-1.16.5-1.2.0.jar` | execute if chat |
+| 1.18.2 | 40.3.12 | `ifchat-1.18.2-1.2.0.jar` | execute if chat |
+| 1.19.4 | 45.4.5 | `ifchat-1.19.4-1.2.0.jar` | execute if chat + 聊天未签名 |
+| 1.20.1 | 47.4.23 | `ifchat-1.20.1-1.2.0.jar` | execute if chat + 聊天未签名 |
+| 1.21.1 | 52.1.24 | `ifchat-1.21.1-1.2.0.jar` | execute if chat + 聊天未签名 |
+| 26.4 | 67.0.8 | `ifchat-26.4-1.2.0.jar` | execute if chat + 聊天未签名 |
+
+1.13–1.18 没有聊天签名机制，所以那些版本只有第一条功能。
 
 ## execute if chat
 
@@ -41,11 +57,11 @@ execute if chat @a contains "开 门" run say 机关开了
 否则玩家说一句"开门"，命令方块会在 5 秒内每刻都触发一次。想让它在这段时间里一直为真，
 把 `consumeOnMatch` 关掉。
 
-## 聊天强制未签名
+## 聊天强制未签名（1.19+）
 
-这条是绕过 1.20.1 的聊天签名机制，不是新功能。
+这条是绕过 1.19+ 的聊天签名机制，不是新功能。
 
-1.20.1 的聊天消息带签名。有 Mojang 密钥的人发出的消息是签过名的，客户端收到必须验签，
+1.19 起的聊天消息带签名。有 Mojang 密钥的人发出的消息是签过名的，客户端收到必须验签，
 验不过就主动断线并提示"聊天消息验证失败"。
 
 如果某个客户端的网络拿不到 Mojang 的 Services 公钥（日志里是
@@ -70,6 +86,7 @@ execute if chat @a contains "开 门" run say 机关开了
     # 命中后是否立刻清除记录
     consumeOnMatch = true
 
+# 1.19+ 才有这一节
 [chatSigning]
     # 强制服务端聊天未签名下发
     forceUnsignedChat = true
@@ -77,14 +94,28 @@ execute if chat @a contains "开 门" run say 机关开了
 
 ## 编译
 
-需要 JDK 17：
+每个版本是独立的 Gradle 工程，共享源码在根目录 `shared/`：
 
 ```
-./gradlew clean build
+cd versions/1.20.1
+./gradlew build
 ```
 
-产物在 `build/libs/`。
+产物在 `versions/<版本>/build/libs/`。
+
+JDK 要求：
+
+- 1.13.2：JDK 8（Gradle 4.9 本身也要用 JDK 8 跑）
+- 1.16.5：JDK 8 编译
+- 1.18.2 / 1.19.4 / 1.20.1：JDK 17
+- 1.21.1：JDK 21 编译，ForgeGradle 7 的 mavenizer 需要 JDK 25
+- 26.4：JDK 25
+
+1.21.1 和 26.4 用的是 ForgeGradle 7，它不会自动把映射传给 Mixin 注解处理器：
+`tools/gen_mixin_tsrg.py` 给 1.21.1 合成 official → srg 的 tsrg 映射；
+26.4 已经不做混淆，`tools/gen_identity_tsrg.py` 生成一份 official → official 的恒等映射让 AP 走完流程。
+两者都在构建时自动调用（需要 python）。
 
 ## 还没验证的
 
-聊天未签名这条只在专用服务端上验证过，没试过两个真人客户端联机。有问题开 issue。
+聊天未签名这条只在专用服务端上验证过，没试过两个真人客户端联机。

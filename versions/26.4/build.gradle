@@ -1,0 +1,96 @@
+plugins {
+    id 'java'
+    id 'idea'
+    id 'eclipse'
+    id 'net.minecraftforge.gradle' version '[7.0.17,8)'
+}
+
+version = '1.2.0'
+group = 'com.baiqian.ifchat'
+base.archivesName = 'ifchat-26.4'
+
+// Mojang ships Java 25 to end users in 26.1+, so your mod should target Java 25.
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+// 26.4 的参数体系换成了 SerializableArgument，ChatTextArgument 不能和 1.13~1.21.1 共用，
+// 所以这个版本自己带一份 ChatTextArgument / ChatTracker，不引用 shared/。
+minecraft {
+    runs {
+        configureEach {
+            workingDir = layout.projectDirectory.dir('run')
+
+            systemProperty 'eventbus.api.strictRuntimeChecks', 'true'
+            systemProperty 'forge.enabledGameTestNamespaces', 'ifchat'
+            args "--mixin.config=mixins.ifchat.json"
+        }
+
+        register('client')
+
+        register('server') {
+            args '--nogui'
+        }
+    }
+}
+
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+    mavenCentral()
+}
+
+dependencies {
+    implementation minecraft.dependency('net.minecraftforge:forge:26.4-67.0.8')
+    annotationProcessor 'net.minecraftforge:eventbus-validator:7.0.6'
+    annotationProcessor 'org.spongepowered:mixin:0.8.7:processor'
+}
+
+// 26.4 不再混淆（运行时就是 official 名），但 Mixin AP 仍要求提供映射表，
+// 否则报 "Unable to locate obfuscation mapping"。生成一份 official -> official 的恒等 tsrg2。
+def recompiledJar = new File(gradle.gradleUserHomeDir,
+        'caches/minecraftforge/forgegradle/mavenizer/caches/forge/net/minecraftforge/forge/26.4-67.0.8/official/26.4/recompiled.jar')
+def identityTsrg = layout.buildDirectory.file('mixin/identity.tsrg')
+def refmapFile = layout.buildDirectory.file('mixin/ifchat.refmap.json')
+
+tasks.register('generateIdentityMixinMappings', Exec) {
+    def script = new File(projectDir, '../../tools/gen_identity_tsrg.py')
+    inputs.file(script)
+    inputs.file(recompiledJar)
+    outputs.file(identityTsrg)
+    commandLine 'python', script.absolutePath, recompiledJar.absolutePath, identityTsrg.get().asFile.absolutePath
+}
+
+tasks.named('compileJava', JavaCompile).configure {
+    dependsOn 'generateIdentityMixinMappings'
+    options.compilerArgs += [
+            "-AoutRefMapFile=${refmapFile.get().asFile.absolutePath}",
+            "-AdefaultObfuscationEnv=searge",
+            "-AmappingTypes=tsrg",
+            "-AreobfTsrgFile=${identityTsrg.get().asFile.absolutePath}"
+    ]
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs << '-Xmaxerrs' << '4000'
+    options.compilerArgs << '-Xmaxwarns' << '50'
+}
+
+tasks.named('jar', Jar) {
+    dependsOn 'compileJava'
+    from(refmapFile.get().asFile) {
+        into ''
+    }
+    manifest {
+        attributes([
+                'Specification-Title'     : 'ifchat',
+                'Specification-Vendor'    : 'baiqian',
+                'Specification-Version'   : '1',
+                'Implementation-Title'    : project.name,
+                'Implementation-Version'  : project.version,
+                'Implementation-Vendor'   : 'baiqian',
+                'Implementation-Timestamp': new Date().format("yyyy-MM-dd'T'HH:mm:ssZ"),
+                'MixinConfigs'            : 'mixins.ifchat.json'
+        ])
+    }
+}

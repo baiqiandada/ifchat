@@ -1,0 +1,27 @@
+modLoader="javafml"
+loaderVersion="[67,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="ifchat"
+version="1.2.0"
+displayName="IfChat"
+authors="baiqian"
+logoFile="ifchat.png"
+description='''IfChat — 两个聊天相关功能：
+1) execute if / unless chat <targets> exact|contains "文本"：检测玩家最近的发言内容，可用来做聊天触发；
+2) 强制服务端聊天以未签名形式下发，规避联机时“聊天消息验证失败”掉线。'''
+
+[[dependencies.ifchat]]
+    modId="forge"
+    mandatory=true
+    versionRange="[67,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.ifchat]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[26.4,27.1,)"
+    ordering="NONE"
+    side="BOTH"

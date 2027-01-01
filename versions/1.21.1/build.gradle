@@ -1,0 +1,95 @@
+plugins {
+    id 'java'
+    id 'idea'
+    id 'eclipse'
+    id 'net.minecraftforge.gradle' version '[7.0.3,8)'
+}
+
+version = '1.2.0'
+group = 'com.baiqian.ifchat'
+base.archivesName = 'ifchat-1.21.1'
+
+// Mojang ships Java 21 to end users in 1.20.5+.
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+// 共享源码：不依赖具体 Minecraft 版本的类（ChatTextArgument / ChatTracker）放在仓库根 shared/ 下。
+sourceSets.main.java.srcDir '../../shared/src/main/java'
+
+minecraft {
+    mappings channel: 'official', version: '1.21.1'
+
+    runs {
+        configureEach {
+            workingDir = layout.projectDirectory.dir('run')
+            // Mixin 配置既可以通过命令行传，也可以写在 jar manifest 里
+            args "--mixin.config=mixins.ifchat.json"
+            systemProperty 'forge.enabledGameTestNamespaces', 'ifchat'
+        }
+
+        register('client')
+
+        register('server') {
+            args '--nogui'
+        }
+    }
+}
+
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+    mavenCentral()
+}
+
+dependencies {
+    implementation minecraft.dependency('net.minecraftforge:forge:1.21.1-52.1.24')
+    annotationProcessor 'org.spongepowered:mixin:0.8.7:processor'
+}
+
+// FG7 不会自动给 Mixin 注解处理器传映射（MixinGradle 在 Gradle 9 下跑不了），
+// 这里自己合成 official -> srg 的 tsrg2 映射，并显式告诉 AP 输出 refmap。
+def mixinCacheRoot = new File(gradle.gradleUserHomeDir, 'caches/minecraftforge/forgegradle/mavenizer/caches')
+def mixinTsrg = layout.buildDirectory.file('mixin/ifchat-mixin.tsrg')
+def refmapFile = layout.buildDirectory.file('mixin/ifchat.refmap.json')
+
+tasks.register('generateMixinMappings', Exec) {
+    def script = new File(projectDir, '../../tools/gen_mixin_tsrg.py')
+    inputs.file(script)
+    outputs.file(mixinTsrg)
+    commandLine 'python', script.absolutePath, '--mc', '1.21.1', mixinCacheRoot.absolutePath, mixinTsrg.get().asFile.absolutePath
+}
+
+tasks.named('compileJava', JavaCompile).configure {
+    dependsOn 'generateMixinMappings'
+    options.compilerArgs += [
+            "-AoutRefMapFile=${refmapFile.get().asFile.absolutePath}",
+            "-AdefaultObfuscationEnv=searge",
+            "-AmappingTypes=tsrg",
+            "-AreobfTsrgFile=${mixinTsrg.get().asFile.absolutePath}"
+    ]
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs << '-Xmaxerrs' << '4000'
+    options.compilerArgs << '-Xmaxwarns' << '50'
+}
+
+tasks.named('jar', Jar) {
+    dependsOn 'compileJava'
+    from(refmapFile.get().asFile) {
+        into ''
+    }
+    manifest {
+        attributes([
+                'Specification-Title'     : 'ifchat',
+                'Specification-Vendor'    : 'baiqian',
+                'Specification-Version'   : '1',
+                'Implementation-Title'    : project.name,
+                'Implementation-Version'  : project.version,
+                'Implementation-Vendor'   : 'baiqian',
+                'Implementation-Timestamp': new Date().format("yyyy-MM-dd'T'HH:mm:ssZ"),
+                'MixinConfigs'            : 'mixins.ifchat.json'
+        ])
+    }
+}
